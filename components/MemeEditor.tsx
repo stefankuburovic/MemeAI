@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Wand2, Download, Type as TypeIcon, Sparkles, Settings2, Image as ImageIcon } from 'lucide-react';
+import { Wand2, Download, Type as TypeIcon, Sparkles, Settings2, Image as ImageIcon, Languages, RefreshCw } from 'lucide-react';
 import Button from './Button';
 import { generateMagicCaptions, editMemeImage } from '../services/geminiService';
 import { LoadingState, MemeHistoryItem } from '../types';
@@ -11,6 +11,15 @@ interface MemeEditorProps {
   onBack: () => void;
   onSave: (item: Omit<MemeHistoryItem, 'id' | 'timestamp'>) => void;
 }
+
+const EUROPEAN_LANGUAGES = [
+  "Albanian", "Basque", "Belarusian", "Bosnian", "Bulgarian", "Catalan", 
+  "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian", "Finnish", 
+  "French", "Galician", "German", "Greek", "Hungarian", "Icelandic", "Irish", 
+  "Italian", "Latvian", "Lithuanian", "Macedonian", "Maltese", "Norwegian", 
+  "Polish", "Portuguese", "Romanian", "Russian", "Serbian", "Slovak", 
+  "Slovenian", "Spanish", "Swedish", "Ukrainian", "Welsh"
+];
 
 export const MemeEditor: React.FC<MemeEditorProps> = ({ 
     initialImage, 
@@ -29,6 +38,7 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
   // Style state
   const [fontSizeScale, setFontSizeScale] = useState(1.0);
   const [fontFamily, setFontFamily] = useState('Oswald');
+  const [language, setLanguage] = useState('English');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -38,11 +48,15 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
     return dataUrl.split(',')[1] || dataUrl;
   };
 
-  const handleMagicCaption = async () => {
+  const handleGenerateCaptions = async (append: boolean = false) => {
     setLoadingState(LoadingState.ANALYZING);
     try {
-      const generatedCaptions = await generateMagicCaptions(getBase64Data(imageSrc));
-      setCaptions(generatedCaptions);
+      const generatedCaptions = await generateMagicCaptions(getBase64Data(imageSrc), language);
+      if (append) {
+        setCaptions(prev => [...prev, ...generatedCaptions]);
+      } else {
+        setCaptions(generatedCaptions);
+      }
     } catch (error) {
       console.error("Failed to generate captions", error);
       alert("Oops! Could not generate magic captions. Try again.");
@@ -220,16 +234,31 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
             <h3 className="text-xs font-bold text-brand-400 uppercase tracking-wider">AI Tools</h3>
             
             {/* Magic Caption */}
-            <Button 
-                onClick={handleMagicCaption} 
-                disabled={loadingState !== LoadingState.IDLE}
-                isLoading={loadingState === LoadingState.ANALYZING}
-                className="w-full text-sm py-2"
-                variant="secondary"
-                icon={<Wand2 className="w-4 h-4" />}
-            >
-                Generate Magic Captions
-            </Button>
+            <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                    <Languages className="w-4 h-4 text-gray-400" />
+                    <select
+                        value={language}
+                        onChange={(e) => setLanguage(e.target.value)}
+                        className="bg-gray-800 text-xs text-white border border-gray-600 rounded px-2 py-1 flex-1 focus:ring-1 focus:ring-brand-500 outline-none scrollbar-thin"
+                        disabled={loadingState !== LoadingState.IDLE}
+                    >
+                        {EUROPEAN_LANGUAGES.map((lang) => (
+                            <option key={lang} value={lang}>{lang}</option>
+                        ))}
+                    </select>
+                </div>
+                <Button 
+                    onClick={() => handleGenerateCaptions(false)} 
+                    disabled={loadingState !== LoadingState.IDLE}
+                    isLoading={loadingState === LoadingState.ANALYZING}
+                    className="w-full text-sm py-2"
+                    variant="secondary"
+                    icon={<Wand2 className="w-4 h-4" />}
+                >
+                    Generate Magic Captions
+                </Button>
+            </div>
 
             {/* Caption Suggestions */}
             {captions.length > 0 && (
@@ -245,6 +274,17 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
                             </button>
                         ))}
                     </div>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleGenerateCaptions(true)}
+                        isLoading={loadingState === LoadingState.ANALYZING}
+                        disabled={loadingState !== LoadingState.IDLE}
+                        className="w-full text-xs text-gray-400 hover:text-white"
+                        icon={<RefreshCw className="w-3 h-3" />}
+                    >
+                        Generate More
+                    </Button>
                 </div>
             )}
 

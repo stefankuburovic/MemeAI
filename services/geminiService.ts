@@ -8,7 +8,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
  * Generates meme captions based on the provided image.
  * Uses 'gemini-3-pro-preview' for advanced image understanding and humor generation.
  */
-export const generateMagicCaptions = async (base64Image: string): Promise<string[]> => {
+export const generateMagicCaptions = async (base64Image: string, language: string = 'English'): Promise<string[]> => {
     try {
         const response = await ai.models.generateContent({
             model: "gemini-3-pro-preview",
@@ -21,7 +21,7 @@ export const generateMagicCaptions = async (base64Image: string): Promise<string
                         }
                     },
                     {
-                        text: "Analyze this image and generate 5 funny, witty, and relevant meme captions. The captions should be short and punchy."
+                        text: `Analyze this image and generate 5 funny, witty, and relevant meme captions in ${language}. The captions should be short and punchy.`
                     }
                 ]
             },
