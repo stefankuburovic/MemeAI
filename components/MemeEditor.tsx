@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Wand2, Download, Type as TypeIcon, Sparkles, Settings2, Image as ImageIcon, Languages, RefreshCw } from 'lucide-react';
+import { Wand2, Download, Type as TypeIcon, Sparkles, Settings2, Image as ImageIcon, Languages, RefreshCw, Share2, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import Button from './Button';
 import { generateMagicCaptions, editMemeImage } from '../services/geminiService';
 import { LoadingState, MemeHistoryItem } from '../types';
@@ -38,6 +38,8 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
   // Style state
   const [fontSizeScale, setFontSizeScale] = useState(1.0);
   const [fontFamily, setFontFamily] = useState('Oswald');
+  const [textEffect, setTextEffect] = useState<'outline' | 'shadow' | 'glow'>('outline');
+  const [textAlign, setTextAlign] = useState<'left' | 'center' | 'right'>('center');
   const [language, setLanguage] = useState('English');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -106,10 +108,78 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
         bottomText
     });
 
-    const link = document.createElement('a');
-    link.download = 'meme-gen-ai.png';
-    link.href = canvasRef.current.toDataURL('image/png');
-    link.click();
+    // Detect iOS to handle download behavior differently
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    // Use toBlob for better mobile compatibility than toDataURL
+    canvasRef.current.toBlob((blob) => {
+        if (!blob) {
+            console.error('Canvas to Blob conversion failed');
+            return;
+        }
+        
+        const url = URL.createObjectURL(blob);
+        
+        if (isIOS) {
+            // On iOS, opening in a new tab allows the user to "Long Press -> Save to Photos"
+            // This is often more reliable than the download attribute which can be ignored.
+            const newWindow = window.open(url, '_blank');
+            if (!newWindow) {
+                 window.location.href = url; // Fallback if popup blocked
+            }
+        } else {
+            // Standard download for Android / Desktop
+            const link = document.createElement('a');
+            link.download = `meme-gen-${Date.now()}.png`;
+            link.href = url;
+            
+            // Appending to body is required for some mobile browsers
+            document.body.appendChild(link);
+            link.click();
+            
+            // Cleanup
+            document.body.removeChild(link);
+        }
+        
+        // Revoke URL after a small delay to ensure the download/open happened
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    }, 'image/png');
+  };
+
+  const handleShare = async () => {
+    if (!canvasRef.current) return;
+
+    onSave({
+        imageSrc,
+        topText,
+        bottomText
+    });
+
+    try {
+        const dataUrl = canvasRef.current.toDataURL('image/png');
+        
+        // 1. Try Web Share API with file (Best UX for Mobile)
+        const blob = await (await fetch(dataUrl)).blob();
+        const file = new File([blob], 'meme.png', { type: 'image/png' });
+
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+                files: [file],
+                title: 'MemeGen AI',
+                text: 'Check out my new meme!',
+            });
+            return;
+        }
+
+        // 2. Fallback: Copy Data URL (as requested for "simple data URL")
+        await navigator.clipboard.writeText(dataUrl);
+        alert("Shareable Data Link copied to clipboard!");
+        
+    } catch (error) {
+        console.error("Share failed:", error);
+        alert("Could not share the meme.");
+    }
   };
 
   // Draw the meme on the canvas
@@ -136,16 +206,48 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
       
       // Ensure font family string is valid for canvas
       ctx.font = `900 ${fontSize}px ${fontFamily}, sans-serif`; 
-      ctx.fillStyle = 'white';
-      ctx.strokeStyle = 'black';
-      ctx.lineWidth = Math.floor(fontSize / 8);
-      ctx.textAlign = 'center';
+      
+      // Alignment Configuration
+      ctx.textAlign = textAlign;
+      let x = canvas.width / 2;
+      if (textAlign === 'left') x = canvas.width * 0.05;
+      if (textAlign === 'right') x = canvas.width * 0.95;
+
       ctx.lineJoin = 'round';
 
-      const maxWidth = canvas.width * 0.95;
-      const lineHeight = fontSize * 1.2;
-      const x = canvas.width / 2;
+      // Configure Text Effects
+      // Reset shadows
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = 'transparent';
+      ctx.fillStyle = 'white';
 
+      if (textEffect === 'outline') {
+          ctx.fillStyle = 'white';
+          ctx.strokeStyle = 'black';
+          ctx.lineWidth = Math.floor(fontSize / 8);
+      } else if (textEffect === 'shadow') {
+          ctx.fillStyle = 'white';
+          ctx.shadowColor = 'rgba(0,0,0,0.8)';
+          ctx.shadowBlur = 15;
+          ctx.shadowOffsetX = 5;
+          ctx.shadowOffsetY = 5;
+          // Minimal stroke to keep edges crisp against similar backgrounds
+          ctx.strokeStyle = 'rgba(0,0,0,0.3)'; 
+          ctx.lineWidth = 2;
+      } else if (textEffect === 'glow') {
+          ctx.fillStyle = 'white';
+          ctx.strokeStyle = '#ec4899'; // Pinkish neon
+          ctx.lineWidth = 3;
+          ctx.shadowColor = '#ec4899';
+          ctx.shadowBlur = 25;
+      }
+
+      const maxWidth = canvas.width * 0.90; // slightly safer margin
+      const lineHeight = fontSize * 1.2;
+      
       const getWrappedLines = (text: string): string[] => {
         if (!text) return [];
         const rawLines = text.toUpperCase().split('\n');
@@ -183,7 +285,11 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
                   lineY = y - ((lines.length - 1 - i) * lineHeight);
               }
               
-              ctx.strokeText(line, x, lineY);
+              // Always stroke first (for outline or glow stroke)
+              if (textEffect !== 'shadow') {
+                  ctx.strokeText(line, x, lineY);
+              }
+              // Fill text (draws the white part and applies shadow if set)
               ctx.fillText(line, x, lineY);
           });
       };
@@ -198,7 +304,7 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
           drawLines(lines, canvas.height - (fontSize * 0.2), 'bottom'); 
       }
     };
-  }, [imageSrc, topText, bottomText, fontSizeScale, fontFamily]);
+  }, [imageSrc, topText, bottomText, fontSizeScale, fontFamily, textEffect, textAlign]);
 
 
   return (
@@ -369,6 +475,46 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
                 </div>
                 
                 <div className="grid grid-cols-3 gap-2 items-center">
+                    <label className="text-xs text-gray-300 col-span-1">Effect</label>
+                    <select 
+                        value={textEffect}
+                        onChange={(e) => setTextEffect(e.target.value as any)}
+                        className="col-span-2 w-full bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs text-white focus:ring-1 focus:ring-brand-500 outline-none"
+                    >
+                        <option value="outline">Classic Outline</option>
+                        <option value="shadow">Drop Shadow</option>
+                        <option value="glow">Neon Glow</option>
+                    </select>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 items-center">
+                    <label className="text-xs text-gray-300 col-span-1">Align</label>
+                    <div className="col-span-2 flex bg-gray-800 rounded border border-gray-600 p-0.5">
+                        <button 
+                            onClick={() => setTextAlign('left')}
+                            className={`flex-1 p-1 flex justify-center rounded text-white hover:bg-gray-700 ${textAlign === 'left' ? 'bg-gray-700 text-brand-400' : ''}`}
+                            title="Left"
+                        >
+                            <AlignLeft className="w-4 h-4" />
+                        </button>
+                        <button 
+                            onClick={() => setTextAlign('center')}
+                            className={`flex-1 p-1 flex justify-center rounded text-white hover:bg-gray-700 ${textAlign === 'center' ? 'bg-gray-700 text-brand-400' : ''}`}
+                            title="Center"
+                        >
+                            <AlignCenter className="w-4 h-4" />
+                        </button>
+                        <button 
+                            onClick={() => setTextAlign('right')}
+                            className={`flex-1 p-1 flex justify-center rounded text-white hover:bg-gray-700 ${textAlign === 'right' ? 'bg-gray-700 text-brand-400' : ''}`}
+                            title="Right"
+                        >
+                            <AlignRight className="w-4 h-4" />
+                        </button>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 items-center">
                      <label className="text-xs text-gray-300 col-span-1">Size</label>
                      <div className="col-span-2 flex items-center gap-2">
                         <span className="text-[10px] text-gray-500">A</span>
@@ -387,13 +533,21 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
             </div>
         </div>
 
-        <div className="mt-auto pt-6">
+        <div className="mt-auto pt-6 flex gap-2">
+            <Button 
+                onClick={handleShare}
+                variant="secondary"
+                className="flex-1 py-3"
+                icon={<Share2 className="w-5 h-5" />}
+            >
+                Share
+            </Button>
             <Button 
                 onClick={handleDownload} 
-                className="w-full py-3 text-lg"
+                className="flex-[2] py-3 text-lg"
                 icon={<Download className="w-5 h-5" />}
             >
-                Download Meme
+                Download
             </Button>
         </div>
 

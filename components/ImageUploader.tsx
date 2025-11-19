@@ -1,6 +1,6 @@
-import React from 'react';
-import { Upload, Image as ImageIcon, History } from 'lucide-react';
-import { MemeTemplate, MemeHistoryItem } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Upload, History, Camera } from 'lucide-react';
+import { MemeHistoryItem } from '../types';
 
 interface ImageUploaderProps {
   onImageSelect: (base64: string) => void;
@@ -8,21 +8,8 @@ interface ImageUploaderProps {
   onHistorySelect: (item: MemeHistoryItem) => void;
 }
 
-const TRENDING_TEMPLATES: MemeTemplate[] = [
-  { id: '1', name: 'Disaster Girl', url: 'https://picsum.photos/id/10/500/500' },
-  { id: '2', name: 'Distracted Boyfriend', url: 'https://picsum.photos/id/20/500/500' },
-  { id: '3', name: 'Two Buttons', url: 'https://picsum.photos/id/30/500/500' },
-  { id: '4', name: 'Change My Mind', url: 'https://picsum.photos/id/40/500/500' },
-];
-
 export const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageSelect, history, onHistorySelect }) => {
-  
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      processFile(file);
-    }
-  };
+  const [isMobile, setIsMobile] = useState(false);
 
   const processFile = (file: File) => {
     const reader = new FileReader();
@@ -34,22 +21,47 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageSelect, his
     reader.readAsDataURL(file);
   };
 
-  // Convert URL to base64 for consistency
-  const selectTemplate = async (url: string) => {
-      try {
-        const response = await fetch(url);
-        const blob = await response.blob();
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            if (typeof reader.result === 'string') {
-                onImageSelect(reader.result);
-            }
-        };
-        reader.readAsDataURL(blob);
-      } catch (e) {
-          console.error("Error fetching template", e);
-      }
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      processFile(file);
+    }
   };
+
+  useEffect(() => {
+    const checkMobile = () => {
+      const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
+      // Check for mobile user agents
+      const isMobileDevice = /android|avantgo|blackberry|blazer|compal|elaine|fennec|hiptop|iemobile|ip(hone|od|ad)|iris|kindle|lge |maemo|midp|mmp|mobile|netfront|opera m(ob|in)i|palm( os)?|phone|p(ixi|re)\/|plucker|pocket|psp|smartphone|symbian|treo|up\.(browser|link)|vodafone|wap|windows ce|xda|xiino/i.test(userAgent);
+      
+      // Also check screen width as fallback/complement
+      setIsMobile(isMobileDevice || window.innerWidth <= 768);
+    };
+
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+
+    const handlePaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            processFile(file);
+            break; // Process only the first image found
+          }
+        }
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => {
+      window.removeEventListener('paste', handlePaste);
+      window.removeEventListener('resize', checkMobile);
+    };
+  }, [onImageSelect]);
 
   return (
     <div className="w-full max-w-4xl mx-auto p-6 space-y-10 animate-fade-in">
@@ -60,27 +72,56 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageSelect, his
         <p className="text-gray-400">Create hilarious memes in seconds with the power of Gemini.</p>
       </div>
 
-      {/* Upload Section */}
-      <div className="bg-gray-800/50 border-2 border-dashed border-gray-700 rounded-2xl p-12 text-center hover:border-brand-500 transition-colors group shadow-lg shadow-black/20">
-        <input 
-          type="file" 
-          id="file-upload" 
-          className="hidden" 
-          accept="image/*"
-          onChange={handleFileChange}
-        />
-        <label 
-          htmlFor="file-upload" 
-          className="cursor-pointer flex flex-col items-center justify-center gap-4"
-        >
-          <div className="p-4 bg-gray-800 rounded-full group-hover:bg-gray-700 transition-colors">
-            <Upload className="w-8 h-8 text-brand-500" />
-          </div>
-          <div>
-            <p className="text-xl font-semibold text-white">Upload an image</p>
-            <p className="text-sm text-gray-400 mt-1">JPG, PNG or GIF</p>
-          </div>
-        </label>
+      {/* Upload Options Container */}
+      <div className={`grid grid-cols-1 ${isMobile ? 'md:grid-cols-2' : 'max-w-xl mx-auto'} gap-6`}>
+        {/* File Upload / Paste Section */}
+        <div className="bg-gray-800/50 border-2 border-dashed border-gray-700 rounded-2xl p-8 text-center hover:border-brand-500 transition-colors group shadow-lg shadow-black/20 flex flex-col justify-center items-center h-64 relative overflow-hidden">
+            <input 
+            type="file" 
+            id="file-upload" 
+            className="hidden" 
+            accept="image/*"
+            onChange={handleFileChange}
+            />
+            <label 
+            htmlFor="file-upload" 
+            className="cursor-pointer flex flex-col items-center justify-center gap-4 w-full h-full z-10"
+            >
+            <div className="p-4 bg-gray-800 rounded-full group-hover:bg-gray-700 transition-colors">
+                <Upload className="w-8 h-8 text-brand-500" />
+            </div>
+            <div>
+                <p className="text-xl font-semibold text-white">Upload or Paste Image</p>
+                <p className="text-sm text-gray-400 mt-1">JPG, PNG, GIF or Ctrl+V</p>
+            </div>
+            </label>
+        </div>
+
+        {/* Camera Section - Only visible on mobile */}
+        {isMobile && (
+            <div className="bg-gray-800/50 border-2 border-dashed border-gray-700 rounded-2xl p-8 text-center hover:border-pink-500 transition-colors group shadow-lg shadow-black/20 flex flex-col justify-center items-center h-64 relative overflow-hidden">
+                <input 
+                type="file" 
+                id="camera-upload" 
+                className="hidden" 
+                accept="image/*"
+                capture="environment"
+                onChange={handleFileChange}
+                />
+                <label 
+                htmlFor="camera-upload" 
+                className="cursor-pointer flex flex-col items-center justify-center gap-4 w-full h-full z-10"
+                >
+                <div className="p-4 bg-gray-800 rounded-full group-hover:bg-gray-700 transition-colors">
+                    <Camera className="w-8 h-8 text-pink-500" />
+                </div>
+                <div>
+                    <p className="text-xl font-semibold text-white">Take a Photo</p>
+                    <p className="text-sm text-gray-400 mt-1">Use your camera</p>
+                </div>
+                </label>
+            </div>
+        )}
       </div>
 
       {/* Recent Memes */}
@@ -115,32 +156,6 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageSelect, his
           </div>
         </div>
       )}
-
-      {/* Trending Templates */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 text-gray-300">
-          <ImageIcon className="w-5 h-5" />
-          <h2 className="font-semibold uppercase tracking-wider text-sm">Trending Templates</h2>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {TRENDING_TEMPLATES.map((template) => (
-            <button
-              key={template.id}
-              onClick={() => selectTemplate(template.url)}
-              className="relative aspect-square rounded-xl overflow-hidden group focus:outline-none focus:ring-2 focus:ring-brand-500"
-            >
-              <img 
-                src={template.url} 
-                alt={template.name}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
-              />
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <span className="text-white font-semibold text-sm">Use Template</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };
