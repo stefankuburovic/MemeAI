@@ -1,0 +1,7 @@
+{
+  "name": "MemeGen AI",
+  "description": "An intelligent meme generator that uses Gemini to suggest captions and edit images.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
