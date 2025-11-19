@@ -1,20 +1,51 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# MemeGen AI 🤖✨
 
-# Run and deploy your AI Studio app
+**MemeGen AI** is a next-generation meme creator powered by Google's Gemini API. It goes beyond simple text overlays by understanding your images to generate hilarious, context-aware captions and allowing for AI-driven image editing.
 
-This contains everything you need to run your app locally.
+![Meme Editor Preview](https://via.placeholder.com/800x450?text=MemeGen+AI+Editor+Preview)
 
-View your app in AI Studio: https://ai.studio/apps/drive/15fiD-A0r6D681GvHjV6KpP4glWweS9jU
+## 🚀 Features
 
-## Run Locally
+### 🧠 AI Intelligence
+*   **Magic Captions**: Uses `gemini-3-pro-preview` to analyze your uploaded image and generate 5 witty, context-aware captions instantly.
+*   **Multi-Language Support**: Generate memes in over 30 European languages.
+*   **Tone Selection**: Choose your vibe — from "Sarcastic" and "Cynical" to "Wholesome" and "Absurd".
+*   **AI Image Editing**: Use natural language prompts (e.g., "Add sunglasses", "Make it pixel art") to modify your base image using `gemini-2.5-flash-image`.
 
-**Prerequisites:**  Node.js
+### 🎨 Powerful Editor
+*   **Text Customization**: Full control over font families (Impact, Oswald, Comic Sans), sizing, and alignment.
+*   **Text Effects**: Apply classic outlines, drop shadows, or neon glows.
+*   **Smart Formatting**: Automatic text wrapping and positioning for top/bottom text.
 
+### 📱 Mobile First
+*   **Camera Integration**: Take photos directly from the app on mobile devices.
+*   **Native Sharing**: Share directly to WhatsApp, Instagram, or Messages using the Web Share API.
+*   **iOS & Android Optimized**: Smooth touch controls and optimized download/save flows.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+### 💾 History & Utils
+*   **Local History**: Automatically saves your last 5 creations for quick re-editing.
+*   **Paste Support**: Ctrl+V to paste images directly from your clipboard.
+
+## 🛠️ Tech Stack
+
+*   **Frontend**: React, TypeScript, Tailwind CSS
+*   **AI**: Google Gemini API (`gemini-3-pro-preview`, `gemini-2.5-flash-image`)
+*   **Icons**: Lucide React
+*   **Build**: Vite
+
+## 📸 Screenshots
+
+| Upload Screen | AI Tools | Mobile View |
+|:---:|:---:|:---:|
+| ![Upload](https://via.placeholder.com/300x600?text=Upload+Screen) | ![AI Tools](https://via.placeholder.com/300x600?text=Magic+Captions) | ![Mobile](https://via.placeholder.com/300x600?text=Mobile+View) |
+
+## ⚡ Getting Started
+
+1.  Clone the repository.
+2.  Install dependencies: `npm install`
+3.  Set your API key in the environment variables.
+4.  Run the dev server: `npm run dev`
+
+---
+
+*Powered by Google Gemini*
