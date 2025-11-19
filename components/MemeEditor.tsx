@@ -2,11 +2,13 @@ import React, { useState, useRef } from 'react';
 import { Sparkles, Download, Share2 } from 'lucide-react';
 import Button from './Button';
 import { generateMagicCaptions, editMemeImage } from '../services/geminiService';
+// import { generateMemeAudio } from '../services/geminiService';
 import { LoadingState, MemeHistoryItem } from '../types';
 import { MemeCanvas } from './MemeCanvas';
 import { AITools } from './editor/AITools';
 import { TextControls } from './editor/TextControls';
 import { StyleControls } from './editor/StyleControls';
+// import { VideoControls } from './editor/VideoControls';
 
 interface MemeEditorProps {
   initialImage: string;
@@ -15,6 +17,50 @@ interface MemeEditorProps {
   onBack: () => void;
   onSave: (item: Omit<MemeHistoryItem, 'id' | 'timestamp'>) => void;
 }
+
+/*
+// Helper: Convert Base64 to Uint8Array
+function base64ToUint8Array(base64: string): Uint8Array {
+  // Remove any whitespace that might have crept in
+  const cleanBase64 = base64.replace(/\s/g, '');
+  const binaryString = window.atob(cleanBase64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+// Helper: Decode raw PCM data (16-bit little-endian, 24kHz, mono)
+// Gemini TTS returns raw PCM without headers, so ctx.decodeAudioData will fail.
+function decodePCMAudio(data: Uint8Array, ctx: AudioContext): AudioBuffer {
+  const sampleRate = 24000;
+  const numChannels = 1;
+  
+  if (data.byteLength === 0) {
+      return ctx.createBuffer(numChannels, 1, sampleRate);
+  }
+
+  // Create Int16Array view of the buffer.
+  // We ensure proper byte offset alignment by creating a slice of the buffer.
+  const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  const dataInt16 = new Int16Array(buffer);
+  
+  const frameCount = dataInt16.length / numChannels;
+  const audioBuffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
+
+  for (let channel = 0; channel < numChannels; channel++) {
+    const channelData = audioBuffer.getChannelData(channel);
+    for (let i = 0; i < frameCount; i++) {
+      // Normalize 16-bit integer to float [-1.0, 1.0]
+      // PCM 16-bit range is -32768 to 32767
+      channelData[i] = dataInt16[i * numChannels + channel] / 32768.0;
+    }
+  }
+  return audioBuffer;
+}
+*/
 
 export const MemeEditor: React.FC<MemeEditorProps> = ({ 
     initialImage, 
@@ -37,6 +83,9 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
   const [textAlign, setTextAlign] = useState<'left' | 'center' | 'right'>('center');
   const [language, setLanguage] = useState('English');
   const [tone, setTone] = useState('funny');
+  
+  // Video/Audio state
+  // const [voice, setVoice] = useState('Puck');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -93,6 +142,97 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
       setLoadingState(LoadingState.IDLE);
     }
   };
+
+  /*
+  const handleGenerateVideo = async () => {
+    const textToSpeak = `${topText} ${bottomText}`.trim();
+    if (!textToSpeak) {
+        alert("Please add some text to your meme first!");
+        return;
+    }
+    if (!canvasRef.current) return;
+
+    setLoadingState(LoadingState.GENERATING_VIDEO);
+    
+    // Reference to resources for cleanup
+    let audioCtx: AudioContext | null = null;
+
+    try {
+        // 1. Generate Audio (Base64)
+        const audioBase64 = await generateMemeAudio(textToSpeak, voice);
+        if (!audioBase64) throw new Error("No audio generated from API");
+
+        // 2. Prepare Audio Context
+        audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        
+        // 3. Decode PCM Data Manually (Gemini 2.5 Flash TTS returns raw PCM)
+        const audioBytes = base64ToUint8Array(audioBase64);
+        // Using manual decoding because standard decodeAudioData requires headers (WAV/MP3)
+        const audioBuffer = decodePCMAudio(audioBytes, audioCtx);
+
+        // 4. Setup Media Streams for Recording
+        // Canvas Stream
+        const canvasStream = canvasRef.current.captureStream(30); // 30 FPS
+        
+        // Audio Stream (Destination node to pipe audio into recorder)
+        const dest = audioCtx.createMediaStreamDestination();
+        const source = audioCtx.createBufferSource();
+        source.buffer = audioBuffer;
+        
+        // Connect source to destination (for recording) AND context destination (speakers)
+        source.connect(dest);
+        source.connect(audioCtx.destination);
+
+        // Combine tracks
+        const combinedStream = new MediaStream([
+            ...canvasStream.getVideoTracks(),
+            ...dest.stream.getAudioTracks()
+        ]);
+
+        // 5. Record
+        const recorder = new MediaRecorder(combinedStream, { mimeType: 'video/webm;codecs=vp9' });
+        const chunks: Blob[] = [];
+
+        recorder.ondataavailable = (e) => {
+            if (e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            
+            // Download
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `meme-video-${Date.now()}.webm`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            setLoadingState(LoadingState.IDLE);
+            if (audioCtx) audioCtx.close();
+        };
+
+        // Start recording and playing
+        recorder.start();
+        source.start();
+
+        // Stop recording when audio ends + a small buffer
+        source.onended = () => {
+            setTimeout(() => {
+                if (recorder.state !== 'inactive') recorder.stop();
+            }, 500); // 500ms trailing buffer
+        };
+
+    } catch (error) {
+        console.error("Video generation failed", error);
+        alert(`Failed to generate video: ${(error as Error).message}`);
+        setLoadingState(LoadingState.IDLE);
+        if (audioCtx) (audioCtx as AudioContext).close();
+    }
+  };
+  */
 
   const handleDownload = () => {
     if (!canvasRef.current) return;
@@ -210,7 +350,7 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
                 <Sparkles className="w-5 h-5 text-brand-500"/> 
                 Editor Studio
             </h2>
-            <p className="text-xs text-gray-400">Powered by Gemini 3 Pro & Flash Image</p>
+            <p className="text-xs text-gray-400">Powered by Gemini 3 Pro & Flash</p>
         </div>
 
         <AITools 
@@ -244,6 +384,15 @@ export const MemeEditor: React.FC<MemeEditorProps> = ({
             fontSizeScale={fontSizeScale}
             setFontSizeScale={setFontSizeScale}
         />
+
+        {/* 
+        <VideoControls 
+            voice={voice}
+            setVoice={setVoice}
+            handleGenerateVideo={handleGenerateVideo}
+            loadingState={loadingState}
+        /> 
+        */}
 
         <div className="mt-auto pt-6 flex gap-2">
             <Button 

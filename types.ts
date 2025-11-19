@@ -12,6 +12,7 @@ export enum LoadingState {
     IDLE = 'IDLE',
     ANALYZING = 'ANALYZING', // Generating captions
     EDITING = 'EDITING', // Editing image
+    GENERATING_VIDEO = 'GENERATING_VIDEO', // Creating video with TTS
 }
 
 export interface EditorState {

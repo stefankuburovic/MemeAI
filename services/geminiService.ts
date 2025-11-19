@@ -93,3 +93,39 @@ export const editMemeImage = async (base64Image: string, prompt: string): Promis
         throw error;
     }
 };
+
+/**
+ * Generates audio speech for the given text using Gemini TTS.
+ * Uses 'gemini-2.5-flash-preview-tts'
+ */
+export const generateMemeAudio = async (text: string, voiceName: string): Promise<string | null> => {
+    try {
+        if (!text || text.trim().length === 0) return null;
+
+        const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash-preview-tts",
+            contents: {
+                parts: [
+                    {
+                        text: text,
+                    }
+                ]
+            },
+            config: {
+                // Use string literal 'AUDIO' to avoid potential Enum resolution issues in some environments
+                responseModalities: ['AUDIO' as any], 
+                speechConfig: {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: voiceName },
+                    },
+                },
+            },
+        });
+
+        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        return base64Audio || null;
+    } catch (error) {
+        console.error("Error generating audio:", error);
+        throw error;
+    }
+};
